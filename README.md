@@ -24,7 +24,7 @@ The numerator term ROT *can* ground is time: `active session time × a per-task 
 Requires Python 3.8+ and `jq`. No dependencies beyond the standard library.
 
 ```bash
-git clone https://github.com/<you>/rot-cli.git
+git clone https://github.com/escotilha/rot-cli.git
 cd rot-cli
 ```
 
