@@ -1,0 +1,37 @@
+{
+  "_comment": "ROT (Return on Tokens) tunable assumptions. Every number here is an explicit, user-settable assumption — change them to match your reality. The calculator surfaces these in every report so the output is never a black box.",
+
+  "hourly_rate_usd": 100,
+  "_hourly_rate_note": "Your loaded $/hr — what an hour of your engineering time is worth. Time Value Created = hours_saved * this rate. 100 is a neutral placeholder; set it to your own loaded cost.",
+
+  "api_rates_per_mtok": {
+    "_comment": "Public Anthropic API rates ($/million tokens), used for the NOTIONAL compute-cost denominator. If you are on a flat subscription, this is 'what it WOULD cost on metered API', not cash outlay — use --flat-cost for the real-cash denominator. Update when pricing changes.",
+    "claude-opus-4-8":  {"input": 15.0, "output": 75.0, "cache_write": 18.75, "cache_read": 1.5},
+    "claude-opus-4-7":  {"input": 15.0, "output": 75.0, "cache_write": 18.75, "cache_read": 1.5},
+    "claude-opus-4-6":  {"input": 15.0, "output": 75.0, "cache_write": 18.75, "cache_read": 1.5},
+    "claude-sonnet-4-6":{"input": 3.0,  "output": 15.0, "cache_write": 3.75,  "cache_read": 0.3},
+    "claude-haiku-4-5": {"input": 1.0,  "output": 5.0,  "cache_write": 1.25,  "cache_read": 0.1},
+    "default":          {"input": 15.0, "output": 75.0, "cache_write": 18.75, "cache_read": 1.5}
+  },
+
+  "task_counterfactual_multiplier": {
+    "_comment": "The counterfactual: how many human-hours the same work would take WITHOUT AI, expressed as a multiple of measured active wall-clock. e.g. 3.0 means a task that took 1h of AI-assisted active time would have taken 3h solo. These are the keystone assumption for Time Value — tune from your own experience. Defaults below are deliberately conservative; raise them if AI gives you stronger leverage.",
+    "debug":    3.0,
+    "ship":     3.0,
+    "research": 3.0,
+    "review":   2.0,
+    "ops":      2.0,
+    "docs":     2.5,
+    "general":  2.0
+  },
+
+  "time_value_cap_multiplier": 12.0,
+  "_time_value_cap_note": "Sanity ceiling on the per-task multiplier, so a config typo can't claim absurd value. active wall-clock is already idle-capped at the source (max_idle_gap_seconds), so this is purely a guard, not idle protection.",
+
+  "max_idle_gap_seconds": 1800,
+  "_max_idle_note": "Inter-event gaps longer than this are treated as idle (you walked away), not active work. Each gap contributes at most this many seconds to the active-time estimate.",
+
+  "implementation_cost_usd": 0,
+  "operating_cost_usd_per_month": 0,
+  "_cost_note": "Denominator additions you can't measure from logs. Implementation = one-time setup effort to deploy AI into your workflow. Operating = monthly tooling/subscription. Set these to make Full-business ROT real; leave 0 to report Token/Time ROT only."
+}

@@ -1,0 +1,15 @@
+# Never commit real ledgers or generated reports
+*.jsonl
+ledger.jsonl
+.rot/
+/tmp/
+*.local.json
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS
+.DS_Store

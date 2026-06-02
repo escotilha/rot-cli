@@ -1,0 +1,59 @@
+# ROT — Return on Tokens · demo (ALL NUMBERS SYNTHETIC)
+$ python3 rot/seed_demo.py && python3 rot/rot_report.py --since 90d
+
+================================================================
+  ROT — Return on Tokens   ·   since 90d   ·   15 sessions
+================================================================
+
+  GROUNDED (measured from session logs)
+  ------------------------------------------------------------
+    Time Value Created     $    2,191.67
+      hours saved                  21.9 h   (AI-hours spent: 12.1 h)
+    Compute Cost (notional)$       99.40   ← what it'd cost on metered API
+
+    ►  Token/Time ROT             22.0x   (Time Value ÷ Compute Cost)
+
+  BY TASK TYPE
+  ------------------------------------------------------------
+    task       sess    compute$    timevalue$     ROT
+    debug         3       56.38        890.00   15.8x
+    ship          3       38.19        623.33   16.3x
+    research      3        2.47        426.67  173.0x
+    review        2        2.07        136.67   65.9x
+    docs          1        0.11         45.00  421.5x
+    ops           1        0.10         35.00  353.5x
+    general       2        0.08         35.00  427.1x
+
+  BY PROJECT
+  ------------------------------------------------------------
+    api-service        4 sess   $     806.67 time-value   17.1x
+    data-pipeline      3 sess   $     683.33 time-value   27.1x
+    web-app            5 sess   $     631.67 time-value   23.6x
+    infra              1 sess   $      35.00 time-value   353.5x
+    misc               2 sess   $      35.00 time-value   427.1x
+
+  ASSUMPTIONS (edit scripts/rot_config.json to change)
+  ------------------------------------------------------------
+    $/hr: $100   ·   compute: notional API-equivalent (priced at public API rates; on a flat plan this is not cash outlay — use --flat-cost for real cash)
+    counterfactual multipliers: {'debug': 3.0, 'ship': 3.0, 'research': 3.0, 'review': 2.0, 'ops': 2.0, 'docs': 2.5, 'general': 2.0}
+================================================================
+
+# Real cash — one $200 seat:
+$ python3 rot/rot_report.py --since 90d --flat-cost 200 --months 1
+
+  GROUNDED (measured from session logs)
+  ------------------------------------------------------------
+    Time Value Created     $    2,191.67
+      hours saved                  21.9 h   (AI-hours spent: 12.1 h)
+    Compute Cost (notional)$       99.40   ← what it'd cost on metered API
+
+    ►  Token/Time ROT             22.0x   (Time Value ÷ Compute Cost)
+
+  FLAT-PLAN ROT (REAL CASH — Claude Code Max)
+  ------------------------------------------------------------
+    Cash cost              $      200.00   ($200/mo × 1.0 mo)
+    Time Value Created     $    2,191.67
+
+    ►  Flat-Plan ROT              11.0x   ← actual return on the subscription you pay for
+
+  BY TASK TYPE

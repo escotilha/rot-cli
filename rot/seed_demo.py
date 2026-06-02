@@ -1,0 +1,67 @@
+#!/usr/bin/env python3
+"""Generate a SYNTHETIC demo ledger so the examples are reproducible by anyone
+without real session data. All numbers here are fabricated for illustration.
+
+Usage:  ROT_LEDGER=/tmp/demo-ledger.jsonl python3 seed_demo.py
+"""
+import datetime as dt
+import json
+import os
+
+LEDGER = os.environ.get("ROT_LEDGER", os.path.expanduser("~/.rot/ledger.jsonl"))
+
+# Deterministic synthetic sessions — a plausible month of mixed work.
+# (task_type, active_minutes, project, model, [in, out, cache_create, cache_read])
+SESSIONS = [
+    ("debug",   95,  "api-service",  "claude-opus-4-6",   [18000, 42000, 480000, 5200000]),
+    ("debug",   62,  "api-service",  "claude-opus-4-6",   [12000, 28000, 310000, 3100000]),
+    ("ship",    48,  "web-app",      "claude-opus-4-6",   [9000,  31000, 260000, 1900000]),
+    ("ship",    73,  "web-app",      "claude-opus-4-6",   [14000, 44000, 390000, 2600000]),
+    ("research",40,  "data-pipeline","claude-sonnet-4-6", [22000, 18000, 95000,  410000]),
+    ("research",55,  "data-pipeline","claude-sonnet-4-6", [26000, 21000, 110000, 520000]),
+    ("review",  38,  "api-service",  "claude-sonnet-4-6", [31000, 12000, 140000, 880000]),
+    ("review",  44,  "web-app",      "claude-sonnet-4-6", [29000, 14000, 130000, 760000]),
+    ("ops",     21,  "infra",        "claude-haiku-4-5",  [8000,  4000,  40000,  210000]),
+    ("docs",    18,  "web-app",      "claude-haiku-4-5",  [6000,  9000,  35000,  120000]),
+    ("general", 12,  "misc",         "claude-haiku-4-5",  [3000,  2000,  18000,  90000]),
+    ("general", 9,   "misc",         "claude-haiku-4-5",  [2500,  1800,  15000,  72000]),
+    ("debug",   110, "data-pipeline","claude-opus-4-6",   [21000, 51000, 540000, 6100000]),
+    ("ship",    66,  "api-service",  "claude-opus-4-6",   [13000, 39000, 350000, 2400000]),
+    ("research",33,  "web-app",      "claude-sonnet-4-6", [19000, 15000, 80000,  360000]),
+]
+
+BASE = dt.datetime(2026, 5, 4, 9, 0, 0, tzinfo=dt.timezone.utc)
+
+
+def main():
+    os.makedirs(os.path.dirname(LEDGER), exist_ok=True)
+    rows = []
+    day = BASE
+    for i, (task, mins, proj, model, toks) in enumerate(SESSIONS):
+        start = day + dt.timedelta(days=i % 12, hours=(i * 3) % 8)
+        end = start + dt.timedelta(minutes=mins)
+        rows.append({
+            "session_id": f"demo-{i:03d}",
+            "ended_at": end.isoformat(),
+            "started_at": start.isoformat(),
+            "wall_seconds": mins * 60.0,
+            "span_seconds": mins * 60.0,
+            "task_type": task,
+            "project": proj,
+            "cwd": f"/home/dev/code/{proj}",
+            "assistant_turns": max(8, mins // 2),
+            "user_prompts": max(2, mins // 15),
+            "skills_used": [],
+            "tokens_by_model": {model: {
+                "in": toks[0], "out": toks[1],
+                "cache_create": toks[2], "cache_read": toks[3]}},
+        })
+    with open(LEDGER, "w") as fh:
+        for r in rows:
+            fh.write(json.dumps(r) + "\n")
+    print(f"Wrote {len(rows)} synthetic demo sessions → {LEDGER}")
+    print("All figures are fabricated for illustration.")
+
+
+if __name__ == "__main__":
+    main()

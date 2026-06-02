@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>ROT Demo — One $200 Seat</title>
+  <style>
+    body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+           max-width: 960px; margin: 2rem auto; padding: 0 1rem; line-height: 1.6;
+           color: #1a1a1a; background: #fafafa; }
+    h1, h2, h3 { color: #0a0a0a; }
+    h1 { border-bottom: 2px solid #ddd; padding-bottom: 0.5rem; }
+    code, pre { font-family: "SF Mono", Menlo, Consolas, monospace; }
+    table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+    th, td { border: 1px solid #ddd; padding: 8px 12px; text-align: left; }
+    th { background: #f0f0f0; }
+    td.num { text-align: right; font-variant-numeric: tabular-nums; }
+    .meta { color: #666; font-size: 0.9em; }
+    .hero { background: linear-gradient(135deg,#f0f4ff,#eef9f0); border:1px solid #dde;
+             border-radius: 12px; padding: 1.5rem 2rem; margin: 1.5rem 0; }
+    .hero .big { font-size: 3.2rem; font-weight: 700; color:#0a3d8f; line-height:1; }
+    .hero .sub { font-size: 1.05rem; color:#333; margin-top:.4rem; }
+    .kpis { display:flex; gap:1rem; flex-wrap:wrap; margin:1rem 0; }
+    .kpi { flex:1; min-width:170px; background:#fff; border:1px solid #e3e3e8; border-radius:8px;
+            padding:1rem; }
+    .kpi .v { font-size:1.6rem; font-weight:700; color:#0a0a0a; }
+    .kpi .l { font-size:.82em; color:#666; text-transform:uppercase; letter-spacing:.04em; }
+    .badge { display:inline-block; padding:2px 8px; border-radius:4px; font-size:.85em; font-weight:600; }
+    .badge-pass { background:#e0f5e0; color:#1a7a1a; }
+    .badge-grounded { background:#e8f4ff; color:#0050a0; }
+    .badge-assumption { background:#fffbe0; color:#806000; }
+    .note { background:#fff8e8; border-left:3px solid #e0a800; padding:.6rem 1rem; font-size:.9em; }
+  </style>
+</head>
+<body>
+
+<h1>Return on Tokens (ROT)</h1>
+<p class="meta">since 90d · 15 engineering sessions · <span class="badge badge-grounded">GROUNDED</span> measured from session logs</p>
+<div class="hero">
+<div class="big">11&times;</div>
+<div class="sub">A <strong>$200</strong> Claude Code Max (demo) subscription returned <strong>$2,192</strong> of recovered engineering time <span class="meta">($200/mo × 1.0 mo — real cash)</span>.</div>
+</div>
+<div class="kpis">
+<div class="kpi"><div class="v">22 h</div><div class="l">Engineering time recovered</div></div>
+<div class="kpi"><div class="v">$2,192</div><div class="l">Value of recovered time</div></div>
+<div class="kpi"><div class="v">$200</div><div class="l">AI cost (real cash)</div></div>
+<div class="kpi"><div class="v">12 h</div><div class="l">Active AI hours</div></div>
+</div>
+<p class="note"><strong>Two cost bases, both true.</strong> Real cash (flat Claude Code Max (demo)): <strong>$200</strong> → 11×. The same token volume at metered API rates would cost <strong>$99</strong> → 22.0× — so the flat plan is itself a ~0× compute saving before productivity is counted.</p>
+<h2>Where the value concentrates</h2>
+<table><tr><th>Work type</th><th>Sessions</th><th>Value created</th><th>ROT</th></tr>
+<tr><td>debug</td><td class="num">3</td><td class="num">$890</td><td class="num">16&times;</td></tr>
+<tr><td>ship</td><td class="num">3</td><td class="num">$623</td><td class="num">16&times;</td></tr>
+<tr><td>research</td><td class="num">3</td><td class="num">$427</td><td class="num">173&times;</td></tr>
+<tr><td>review</td><td class="num">2</td><td class="num">$137</td><td class="num">66&times;</td></tr>
+<tr><td>docs</td><td class="num">1</td><td class="num">$45</td><td class="num">422&times;</td></tr>
+<tr><td>ops</td><td class="num">1</td><td class="num">$35</td><td class="num">354&times;</td></tr>
+<tr><td>general</td><td class="num">2</td><td class="num">$35</td><td class="num">427&times;</td></tr>
+</table>
+<h2>By project</h2>
+<table><tr><th>Project</th><th>Sessions</th><th>Value created</th><th>ROT</th></tr>
+<tr><td>api-service</td><td class="num">4</td><td class="num">$807</td><td class="num">17&times;</td></tr>
+<tr><td>data-pipeline</td><td class="num">3</td><td class="num">$683</td><td class="num">27&times;</td></tr>
+<tr><td>web-app</td><td class="num">5</td><td class="num">$632</td><td class="num">24&times;</td></tr>
+<tr><td>infra</td><td class="num">1</td><td class="num">$35</td><td class="num">354&times;</td></tr>
+<tr><td>misc</td><td class="num">2</td><td class="num">$35</td><td class="num">427&times;</td></tr>
+</table>
+<h2>Why this number is trustworthy</h2>
+<ul>
+<li><strong>Grounded denominator.</strong> Compute cost from actual token counts, priced at public Anthropic API rates.</li>
+<li><strong>Idle-honest numerator.</strong> Time is <em>active</em> work — idle gaps capped at 30 min so no session inflates its value.</li>
+<li><strong>Explicit assumptions.</strong> Operator rate $100/hr; per-task counterfactual multipliers tuned to this operator's workflow: {'debug': 3.0, 'ship': 3.0, 'research': 3.0, 'review': 2.0, 'ops': 2.0, 'docs': 2.5, 'general': 2.0}.</li>
+<li><strong>Conservative.</strong> Business-outcome terms excluded from the headline.</li>
+</ul>
+<p class="note">Compute cost is notional API-equivalent (operator on a flat subscription) — comparable market cost, not cash outlay. $/hr and counterfactual multipliers are stated assumptions.</p>
+  <hr>
+  <p class="meta">Generated by Claude Code · skill: rot · figures trace to a per-session ledger</p>
+</body>
+</html>
