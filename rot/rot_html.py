@@ -8,8 +8,16 @@ Usage:
     rot_html.py --in report.json --out /tmp/report-rot.html
 """
 import argparse
+import html
 import json
 import sys
+
+
+def esc(x):
+    """HTML-escape any user-derived string (project names, task labels, period,
+    title). Project names come from a cwd basename, so a directory literally named
+    '<script>...' would otherwise inject into the rendered report."""
+    return html.escape(str(x), quote=True)
 
 TEMPLATE_HEAD = """<!DOCTYPE html>
 <html lang="en">
@@ -62,9 +70,9 @@ def render(rep, title):
     g = rep["grounded"]
     fb = rep.get("full_business", {})
     fp = rep.get("flat_plan")
-    out = [TEMPLATE_HEAD.format(title=title)]
+    out = [TEMPLATE_HEAD.format(title=esc(title))]
     out.append(f"<h1>Return on Tokens (ROT)</h1>")
-    out.append(f'<p class="meta">{rep["period"]} · {rep["sessions"]} engineering sessions · '
+    out.append(f'<p class="meta">{esc(rep["period"])} · {rep["sessions"]} engineering sessions · '
                f'<span class="badge badge-grounded">GROUNDED</span> measured from session logs</p>')
 
     # Hero — prefer the real-cash flat-plan number when present
@@ -113,7 +121,7 @@ def render(rep, title):
     out.append("<h2>Where the value concentrates</h2>")
     out.append("<table><tr><th>Work type</th><th>Sessions</th><th>Value created</th><th>ROT</th></tr>")
     for k, v in rep["by_task"].items():
-        out.append(f'<tr><td>{k}</td><td class="num">{v["sessions"]}</td>'
+        out.append(f'<tr><td>{esc(k)}</td><td class="num">{v["sessions"]}</td>'
                    f'<td class="num">{fmt_usd(v["time_value_usd"])}</td>'
                    f'<td class="num">{v["rot"]:.0f}&times;</td></tr>')
     out.append("</table>")
@@ -123,7 +131,7 @@ def render(rep, title):
         out.append("<h2>By project</h2>")
         out.append("<table><tr><th>Project</th><th>Sessions</th><th>Value created</th><th>ROT</th></tr>")
         for k, v in list(rep["by_project"].items())[:8]:
-            out.append(f'<tr><td>{k}</td><td class="num">{v["sessions"]}</td>'
+            out.append(f'<tr><td>{esc(k)}</td><td class="num">{v["sessions"]}</td>'
                        f'<td class="num">{fmt_usd(v["time_value_usd"])}</td>'
                        f'<td class="num">{v["rot"]:.0f}&times;</td></tr>')
         out.append("</table>")

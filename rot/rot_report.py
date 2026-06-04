@@ -41,45 +41,63 @@ def rate_for(cfg, model):
 
 
 def parse_since(since: str):
+    """Parse a --since value into a UTC cutoff datetime.
+
+    Accepts a relative window (e.g. "30d", "12h", "2w") or an ISO date/datetime.
+    Raises argparse.ArgumentTypeError on any unparseable input so a typo like
+    "30x" or "garbage" fails loudly at the CLI instead of silently returning all
+    rows for all time (which is what an unfiltered None cutoff would produce).
+    """
     if not since:
         return None
     now = dt.datetime.now(dt.timezone.utc)
-    if since.endswith("d"):
-        return now - dt.timedelta(days=int(since[:-1]))
-    if since.endswith("h"):
-        return now - dt.timedelta(hours=int(since[:-1]))
-    if since.endswith("w"):
-        return now - dt.timedelta(weeks=int(since[:-1]))
+    units = {"d": "days", "h": "hours", "w": "weeks"}
+    suffix = since[-1]
+    if suffix in units:
+        try:
+            n = int(since[:-1])
+        except ValueError:
+            raise argparse.ArgumentTypeError(
+                f"invalid --since window {since!r}: expected an integer before "
+                f"'{suffix}' (e.g. 30{suffix})"
+            )
+        return now - dt.timedelta(**{units[suffix]: n})
     try:
         d = dt.datetime.fromisoformat(since)
-        if d.tzinfo is None:
-            d = d.replace(tzinfo=dt.timezone.utc)
-        return d
-    except Exception:
-        return None
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"invalid --since value {since!r}: expected a relative window "
+            f"(30d, 12h, 2w) or an ISO date (YYYY-MM-DD)"
+        )
+    if d.tzinfo is None:
+        d = d.replace(tzinfo=dt.timezone.utc)
+    return d
 
 
 def load_rows(since=None, project=None):
     if not os.path.exists(LEDGER):
         return []
     rows = []
-    cutoff = parse_since(since) if since else None
-    for ln in open(LEDGER):
-        try:
-            r = json.loads(ln)
-        except Exception:
-            continue
-        if cutoff:
-            ended = r.get("ended_at")
+    # `since` may already be a parsed datetime (main() validates --since eagerly
+    # and passes the cutoff), a raw string (programmatic callers), or None.
+    cutoff = since if isinstance(since, dt.datetime) else (parse_since(since) if since else None)
+    with open(LEDGER) as fh:
+        for ln in fh:
             try:
-                e = dt.datetime.fromisoformat(ended.replace("Z", "+00:00"))
-                if e < cutoff:
-                    continue
+                r = json.loads(ln)
             except Exception:
-                pass
-        if project and r.get("project", "").lower() != project.lower():
-            continue
-        rows.append(r)
+                continue
+            if cutoff:
+                ended = r.get("ended_at")
+                try:
+                    e = dt.datetime.fromisoformat(ended.replace("Z", "+00:00"))
+                    if e < cutoff:
+                        continue
+                except Exception:
+                    pass
+            if project and r.get("project", "").lower() != project.lower():
+                continue
+            rows.append(r)
     return rows
 
 
@@ -317,7 +335,9 @@ def render_text(rep):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--since", default="30d")
+    ap.add_argument("--since", default="30d",
+                    help="window (30d, 12h, 2w) or ISO date (YYYY-MM-DD); "
+                         "invalid values are rejected instead of silently returning all data")
     ap.add_argument("--project", default=None)
     ap.add_argument("--json", action="store_true")
     ap.add_argument("--cost-savings", type=float, default=0.0)
@@ -333,8 +353,15 @@ def main():
                     help="override months-in-window (default: derived from data span)")
     args = ap.parse_args()
 
+    # Validate --since eagerly so a typo (e.g. "30x", "garbage") fails loudly here
+    # instead of silently parsing to None and reporting all-time data.
+    try:
+        cutoff = parse_since(args.since)
+    except argparse.ArgumentTypeError as exc:
+        ap.error(f"argument --since: {exc}")
+
     cfg = load_config()
-    rows = load_rows(since=args.since, project=args.project)
+    rows = load_rows(since=cutoff, project=args.project)
     if not rows:
         msg = {"error": "no ledger rows yet",
                "ledger": LEDGER,
