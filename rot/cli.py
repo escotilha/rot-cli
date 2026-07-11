@@ -20,6 +20,7 @@ commands:
   html         render a report JSON to self-contained HTML
   annualize    project one measured month to a year (clearly labeled)
   annual-html  render annualized projections to HTML
+  onepager     ASK for rate/plan/business inputs, render a print-ready one-pager
   demo         seed a synthetic ledger for a reproducible demo
   doctor       check the install: hook wired, ledger growing, rates covered
   version      print version
@@ -111,6 +112,9 @@ def main(argv=None):
     if cmd == "annual-html":
         from . import rot_annual_html
         return rot_annual_html.main(rest) or 0
+    if cmd == "onepager":
+        from . import onepager
+        return onepager.main(rest) or 0
     if cmd == "demo":
         from . import seed_demo
         return seed_demo.main(rest) or 0

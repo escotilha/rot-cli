@@ -89,6 +89,10 @@ rot report --since 90d --json | rot html --out /tmp/rot.html
 
 # Annualized projection (clearly labeled as projection)
 rot report --since 30d --flat-cost 200 --months 1 --json | rot annualize
+
+# Professional one-pager — asks for your rate/plan/business inputs, then
+# renders a print-ready page (Enter accepts defaults; --no-input to script it)
+rot onepager
 ```
 
 Every subcommand is also directly runnable without installing (`python3 rot/rot_report.py --since 30d`, `./rot/backfill.sh`).

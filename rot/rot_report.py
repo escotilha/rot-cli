@@ -141,6 +141,24 @@ def load_rows(since=None, project=None, stats=None):
     return rows
 
 
+def derive_months(rows):
+    """Months spanned by the rows' first→last session (for flat-plan cash cost)."""
+    spans = []
+    for r in rows:
+        for key in ("started_at", "ended_at"):
+            ts = r.get(key)
+            if ts:
+                try:
+                    spans.append(dt.datetime.fromisoformat(ts.replace("Z", "+00:00")))
+                except Exception:
+                    pass
+    if spans:
+        days = max((max(spans) - min(spans)).total_seconds() / 86400.0, 1.0)
+    else:
+        days = 30
+    return days / 30.4375
+
+
 def compute_cost_usd(cfg, tokens_by_model):
     """Notional API-equivalent compute cost for one session's tokens."""
     total = 0.0
@@ -429,20 +447,7 @@ def main(argv=None):
             months = args.months
         else:
             # Derive months from the actual data span (first → last session).
-            spans = []
-            for r in rows:
-                for key in ("started_at", "ended_at"):
-                    ts = r.get(key)
-                    if ts:
-                        try:
-                            spans.append(dt.datetime.fromisoformat(ts.replace("Z", "+00:00")))
-                        except Exception:
-                            pass
-            if spans:
-                days = max((max(spans) - min(spans)).total_seconds() / 86400.0, 1.0)
-            else:
-                days = 30
-            months = days / 30.4375
+            months = derive_months(rows)
         flat_plan = {
             "monthly_usd": args.flat_cost,
             "months": months,
