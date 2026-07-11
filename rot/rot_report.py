@@ -99,7 +99,10 @@ def parse_since(since: str):
     return d
 
 
-def load_rows(since=None, project=None):
+def load_rows(since=None, project=None, stats=None):
+    """Load ledger rows. `stats`, if given, receives data-quality counters
+    (currently: skipped_undated) so callers can surface them IN the report,
+    not just on stderr — stderr is invisible in the documented piped usage."""
     ledger = ledger_path()
     if not os.path.exists(ledger):
         return []
@@ -133,6 +136,8 @@ def load_rows(since=None, project=None):
             f"rot_report: skipped {skipped} ledger row(s) with unparseable ended_at "
             f"(excluded from the --since filtered report)\n"
         )
+    if stats is not None:
+        stats["skipped_undated"] = skipped
     return rows
 
 
@@ -316,6 +321,9 @@ def render_text(rep):
     out.append("=" * 64)
     out.append(f"  ROT — Return on Tokens   ·   {rep['period']}   ·   {rep['sessions']} sessions")
     out.append("=" * 64)
+    dq = rep.get("data_quality")
+    if dq:
+        out.append(f"  ⚠ {dq['skipped_undated_rows']} undated ledger row(s) excluded — {dq['note']}")
     out.append("")
     out.append("  GROUNDED (measured from session logs)")
     out.append("  " + "-" * 60)
@@ -396,7 +404,8 @@ def main(argv=None):
         ap.error(f"argument --since: {exc}")
 
     cfg = load_config()
-    rows = load_rows(since=cutoff, project=args.project)
+    stats = {}
+    rows = load_rows(since=cutoff, project=args.project, stats=stats)
     if not rows:
         msg = {"error": "no ledger rows yet",
                "ledger": ledger_path(),
@@ -442,6 +451,12 @@ def main(argv=None):
         }
 
     rep = build_report(cfg, agg, business, period, flat_plan=flat_plan)
+    if stats.get("skipped_undated"):
+        rep["data_quality"] = {
+            "skipped_undated_rows": stats["skipped_undated"],
+            "note": "rows without a parseable ended_at cannot honor --since "
+                    "and were excluded from every figure in this report",
+        }
 
     if args.json:
         print(json.dumps(rep, indent=2))

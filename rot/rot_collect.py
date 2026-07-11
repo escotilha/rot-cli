@@ -84,7 +84,8 @@ def _task_patterns(cfg):
     pats = cfg.get("task_patterns")
     if isinstance(pats, list):
         cleaned = [(p[0], p[1]) for p in pats
-                   if isinstance(p, (list, tuple)) and len(p) == 2]
+                   if isinstance(p, (list, tuple)) and len(p) == 2
+                   and isinstance(p[0], str) and isinstance(p[1], str)]
         if cleaned:
             return cleaned
     return TASK_PATTERNS
@@ -94,9 +95,11 @@ def classify_task(prompts_text: str, patterns=None) -> str:
     t = _INJECTED_MARKUP.sub(" ", prompts_text).lower()
     best_label, best_count = DEFAULT_TASK, 0
     for label, pat in (patterns or TASK_PATTERNS):
+        # TypeError covers non-string config-supplied patterns; a bad entry
+        # must never kill collection (the SessionEnd hook is fail-silent).
         try:
             n = len(re.findall(pat, t))
-        except re.error:
+        except (re.error, TypeError):
             continue
         if n > best_count:
             best_label, best_count = label, n
@@ -174,8 +177,20 @@ def subagent_transcripts(transcript_path: str):
 
 
 def collect(transcript_path: str, session_id: str, cwd: str) -> dict:
+    # A subagent transcript shares its PARENT's sessionId — collecting it
+    # standalone would overwrite the parent session's ledger row with a
+    # fragment. Enforce the invariant here, not just in the callers.
+    norm = os.path.normpath(os.path.abspath(transcript_path))
+    if f"{os.sep}subagents{os.sep}" in norm:
+        raise ValueError(
+            f"{transcript_path} is a subagent transcript; collect the parent "
+            f"session's .jsonl instead — subagents are folded in automatically")
+
     cfg = load_config()
-    idle_cap = cfg.get("max_idle_gap_seconds", IDLE_GAP_CAP_SECONDS)
+    try:
+        idle_cap = float(cfg.get("max_idle_gap_seconds", IDLE_GAP_CAP_SECONDS))
+    except (TypeError, ValueError):
+        idle_cap = IDLE_GAP_CAP_SECONDS
     patterns = _task_patterns(cfg)
 
     # Token tallies per model. We sum input + output + cache-creation as the
@@ -371,6 +386,11 @@ def main(argv=None):
         return 0
     try:
         row = collect(args.transcript, args.session_id, args.cwd)
+    except ValueError as e:
+        # explicit misuse (e.g. a subagent transcript) — fail loud; the
+        # SessionEnd hook never passes such paths, so this can't block it
+        sys.stderr.write(f"rot_collect: {e}\n")
+        return 2
     except Exception as e:
         # fail silent — never block the hook
         sys.stderr.write(f"rot_collect: {e}\n")

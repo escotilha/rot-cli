@@ -28,4 +28,6 @@ rot = "rot.cli:main"
 packages = ["rot"]
 
 [tool.setuptools.package-data]
-rot = ["rot_config.json"]
+# hook-collect.sh must ship in the wheel: pipx/uv installs have no repo clone,
+# and wiring that script into Claude Code settings is the whole install story.
+rot = ["rot_config.json", "hook-collect.sh", "backfill.sh"]

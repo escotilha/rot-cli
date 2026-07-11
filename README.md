@@ -49,7 +49,7 @@ Wire the collector into your Claude Code `settings.json` so every session is log
 }
 ```
 
-That's the whole install — the hook appends one row per session to `~/.rot/ledger.jsonl` (override with `ROT_LEDGER`). Verify everything with:
+That's the whole install — the hook appends one row per session to `~/.rot/ledger.jsonl` (override with `ROT_LEDGER`). Installed via pipx/uv with no clone on disk? The hook script ships inside the package — `rot doctor` prints its absolute path. Verify everything with:
 
 ```bash
 rot doctor    # hook wired? ledger growing? all models covered by the rate table?
@@ -121,7 +121,7 @@ Also tunable: `max_idle_gap_seconds` (idle threshold), `task_patterns` (the clas
 ## Known caveats
 
 - **Forked sessions double-count.** `/branch` (fork-session) copies the full history — with its original usage — into a new session ID, so both files backfill as separate sessions. Rare in practice; if you fork a lot, prune the copies from the ledger.
-- **Classification is heuristic.** Keyword matching over your prompts, majority-wins. It's for the by-task breakdown only — totals don't depend on it.
+- **Classification is heuristic.** Keyword matching over your prompts, majority-wins. Re-running `rot backfill` after upgrading (or after tuning `task_patterns`) reclassifies sessions in place, which shifts the per-task counterfactual multipliers — so time-value figures can change versus older reports. Token counts and compute cost never depend on classification.
 
 ## License
 

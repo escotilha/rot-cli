@@ -125,4 +125,8 @@ def main(argv=None):
 
 
 if __name__ == "__main__":
-    sys.exit(main())
+    # Direct script execution has no package context — bootstrap it so
+    # `python3 rot/cli.py ...` works the same as the installed `rot`.
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from rot.cli import main as _main
+    sys.exit(_main())

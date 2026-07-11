@@ -70,8 +70,11 @@ def doctor(argv=None):
     if wired:
         _check(lines, "✓", "SessionEnd hook wired in Claude Code settings")
     else:
+        hook = os.path.join(os.path.dirname(os.path.abspath(rot_collect.__file__)),
+                            "hook-collect.sh")
         _check(lines, "!", "SessionEnd hook not found in ~/.claude/settings.json — "
-                           "new sessions won't be collected (see README → Install)")
+                           "new sessions won't be collected. Wire this script "
+                           f"(see README → Install): {hook}")
 
     # Ledger
     ledger = rot_collect.ledger_path()
@@ -101,22 +104,32 @@ def doctor(argv=None):
         _check(lines, "!", f"no ledger at {ledger} — run `rot backfill` "
                            "(or `rot demo` for synthetic data)")
 
-    # Rate coverage — models priced at 'default' are silently mis-priced
+    # Rate coverage — models priced at 'default' are silently mis-priced.
+    # A doctor must diagnose a broken rate table, not crash on it (a custom
+    # ROT_CONFIG may lack api_rates_per_mtok or its 'default' row entirely).
     if cfg and rows:
-        rates = cfg.get("api_rates_per_mtok", {})
-        default = rates.get("default")
-        models = sorted({m for r in rows for m in r.get("tokens_by_model", {})})
-        uncovered = [m for m in models
-                     if m != "<synthetic>" and rot_report.rate_for(cfg, m) is default]
-        if uncovered:
-            _check(lines, "!", "models priced at the DEFAULT rate (add rows to "
-                               f"api_rates_per_mtok): {', '.join(uncovered)}")
-        elif models:
-            _check(lines, "✓", f"all {len(models)} ledger model(s) covered by the rate table")
+        try:
+            rates = cfg.get("api_rates_per_mtok", {})
+            default = rates.get("default")
+            models = sorted({m for r in rows for m in r.get("tokens_by_model", {})})
+            uncovered = [m for m in models
+                         if m != "<synthetic>" and rot_report.rate_for(cfg, m) is default]
+            if uncovered:
+                _check(lines, "!", "models priced at the DEFAULT rate (add rows to "
+                                   f"api_rates_per_mtok): {', '.join(uncovered)}")
+            elif models:
+                _check(lines, "✓", f"all {len(models)} ledger model(s) covered by the rate table")
+        except Exception as e:
+            _check(lines, "!", "rate table can't price this ledger "
+                               f"(api_rates_per_mtok needs a 'default' row): {e!r}")
 
     print("rot doctor: " + ("HARD FAILURES — see ✗ above" if hard_fail else "ok"))
     return 1 if hard_fail else 0
 
 
 if __name__ == "__main__":
-    sys.exit(doctor())
+    # Direct script execution has no package context — bootstrap it so
+    # `python3 rot/doctor.py` works the same as the installed `rot doctor`.
+    sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+    from rot.doctor import doctor as _doctor
+    sys.exit(_doctor())

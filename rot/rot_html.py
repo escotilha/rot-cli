@@ -75,6 +75,11 @@ def render(rep, title):
     out.append(f'<p class="meta">{esc(rep["period"])} · {rep["sessions"]} engineering sessions · '
                f'<span class="badge badge-grounded">GROUNDED</span> measured from session logs</p>')
 
+    dq = rep.get("data_quality")
+    if dq:
+        out.append(f'<p class="note">⚠ <strong>{dq["skipped_undated_rows"]} undated ledger '
+                   f'row(s) excluded</strong> — {esc(dq["note"])}.</p>')
+
     # Hero — prefer the real-cash flat-plan number when present
     if fp:
         seatstr = f'{fp["seats"]} seat × ' if fp["seats"] != 1 else ""

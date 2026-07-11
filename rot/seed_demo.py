@@ -8,9 +8,7 @@ import datetime as dt
 import json
 import os
 
-LEDGER = os.environ.get("ROT_LEDGER", os.path.expanduser("~/.rot/ledger.jsonl"))
-
-# Deterministic synthetic sessions — a plausible month of mixed work.
+# Synthetic sessions — a plausible month of mixed work.
 # (task_type, active_minutes, project, model, [in, out, cache_create, cache_read])
 SESSIONS = [
     ("debug",   95,  "api-service",  "claude-opus-4-6",   [18000, 42000, 480000, 5200000]),
@@ -37,8 +35,50 @@ BASE = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=20)).replace(
 )
 
 
+def _existing_real_rows(ledger):
+    """Rows in an existing ledger that are NOT demo rows (session_id demo-*)."""
+    real = 0
+    try:
+        with open(ledger) as fh:
+            for ln in fh:
+                try:
+                    r = json.loads(ln)
+                except Exception:
+                    real += 1  # unknown content still counts as not-ours
+                    continue
+                if not str(r.get("session_id", "")).startswith("demo-"):
+                    real += 1
+    except OSError:
+        return 0
+    return real
+
+
 def main(argv=None):
-    os.makedirs(os.path.dirname(LEDGER), exist_ok=True)
+    import argparse
+    import sys
+    ap = argparse.ArgumentParser(
+        prog="rot demo",
+        description="Seed a SYNTHETIC demo ledger (all figures fabricated). "
+                    "Refuses to overwrite a ledger holding real sessions.")
+    ap.add_argument("--force", action="store_true",
+                    help="overwrite even if the ledger holds real (non-demo) rows")
+    args = ap.parse_args(argv)
+
+    ledger = os.environ.get("ROT_LEDGER", os.path.expanduser("~/.rot/ledger.jsonl"))
+    # Never silently destroy real measurement history — the whole point of the
+    # tool is accumulating it. Demo-over-demo is fine; demo-over-real is not.
+    if os.path.exists(ledger) and not args.force:
+        real = _existing_real_rows(ledger)
+        if real:
+            sys.stderr.write(
+                f"rot demo: refusing to overwrite {ledger} — it holds {real} "
+                f"real session row(s).\n"
+                f"Point the demo at a scratch path instead:\n"
+                f"    ROT_LEDGER=/tmp/demo.jsonl rot demo\n"
+                f"(or pass --force to overwrite anyway)\n")
+            return 2
+
+    os.makedirs(os.path.dirname(ledger) or ".", exist_ok=True)
     rows = []
     day = BASE
     for i, (task, mins, proj, model, toks) in enumerate(SESSIONS):
@@ -60,11 +100,12 @@ def main(argv=None):
                 "in": toks[0], "out": toks[1],
                 "cache_create": toks[2], "cache_read": toks[3]}},
         })
-    with open(LEDGER, "w") as fh:
+    with open(ledger, "w") as fh:
         for r in rows:
             fh.write(json.dumps(r) + "\n")
-    print(f"Wrote {len(rows)} synthetic demo sessions → {LEDGER}")
+    print(f"Wrote {len(rows)} synthetic demo sessions → {ledger}")
     print("All figures are fabricated for illustration.")
+    return 0
 
 
 if __name__ == "__main__":

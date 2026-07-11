@@ -57,8 +57,10 @@ def usd(x):
 def render(tuned, cons):
     cost = tuned["annual_cost_usd"]
     base = tuned["measured_month"]
-    seat_monthly = tuned.get("seat_monthly_usd", 0) or (cost / 12.0)
-    seats = tuned.get("seats", 1)
+    seats = tuned.get("seats", 1) or 1
+    # annual_cost_usd covers ALL seats — divide by seats when deriving the
+    # per-seat price from it, or a 5-seat input mislabels 5x the seat price.
+    seat_monthly = tuned.get("seat_monthly_usd") or (cost / 12.0 / max(seats, 1))
     seatstr = f"{seats} × " if seats != 1 else ""
 
     # pair scenarios by activity label
