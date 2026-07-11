@@ -170,20 +170,21 @@ def render(rep, title):
     return "\n".join(out)
 
 
-def main():
-    ap = argparse.ArgumentParser()
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="rot html")
     ap.add_argument("--in", dest="infile", default=None)
     ap.add_argument("--out", default="/tmp/report-rot.html")
     ap.add_argument("--title", default="Return on Tokens — AI Productivity, Measured")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     raw = open(args.infile).read() if args.infile else sys.stdin.read()
     rep = json.loads(raw)
-    html = render(rep, args.title)
+    doc = render(rep, args.title)
     with open(args.out, "w") as fh:
-        fh.write(html)
+        fh.write(doc)
     print(args.out)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

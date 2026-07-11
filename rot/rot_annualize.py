@@ -18,15 +18,15 @@ import sys
 ACTIVITY = [("50% sustained", 6.0), ("70% sustained", 8.4), ("peak run-rate", 12.0)]
 
 
-def main():
-    ap = argparse.ArgumentParser()
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="rot annualize")
     ap.add_argument("--in", dest="infile", default=None)
     ap.add_argument("--seat-monthly", type=float, default=200.0)
     ap.add_argument("--seats", type=int, default=1)
     ap.add_argument("--hourly", type=float, default=None,
                     help="override $/hr label only (value already baked into input)")
     ap.add_argument("--json", action="store_true")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     raw = open(args.infile).read() if args.infile else sys.stdin.read()
     rep = json.loads(raw)
@@ -46,8 +46,12 @@ def main():
             "rot": round(annual_value / max(annual_cost, 1e-9), 1),
         })
 
+    disclaimer = "PROJECTION, not measurement — extrapolated from one measured month"
+    if args.seats > 1:
+        disclaimer += (f"; assumes each of {args.seats} seats produces what the "
+                       f"one measured operator did")
     result = {
-        "DISCLAIMER": "PROJECTION, not measurement — extrapolated from one measured month",
+        "DISCLAIMER": disclaimer,
         "measured_month": {
             "time_value_usd": month_value,
             "hours_saved": month_hours,

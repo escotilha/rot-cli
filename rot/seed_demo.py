@@ -30,10 +30,14 @@ SESSIONS = [
     ("research",33,  "web-app",      "claude-sonnet-4-6", [19000, 15000, 80000,  360000]),
 ]
 
-BASE = dt.datetime(2026, 5, 4, 9, 0, 0, tzinfo=dt.timezone.utc)
+# Anchor the synthetic month relative to "now" so the README demo
+# (`rot report --since 90d`) keeps returning data instead of silently aging out.
+BASE = (dt.datetime.now(dt.timezone.utc) - dt.timedelta(days=20)).replace(
+    hour=9, minute=0, second=0, microsecond=0
+)
 
 
-def main():
+def main(argv=None):
     os.makedirs(os.path.dirname(LEDGER), exist_ok=True)
     rows = []
     day = BASE
@@ -64,4 +68,5 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    import sys
+    sys.exit(main())

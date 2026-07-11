@@ -5,6 +5,13 @@ Reads a Claude Code transcript .jsonl, extracts grounded measurements
 (tokens by model, wall-clock, task-type, skills used, project) and appends
 ONE row to the ROT ledger. Pure measurement — no business inputs, no $ here.
 
+Subagent transcripts (the `<session-id>/subagents/agent-*.jsonl` files that
+Agent-tool / workflow fan-outs write next to the main transcript) are folded
+into the same row: their tokens are real compute cost and routinely exceed
+the main transcript's. Their prompts and timestamps are NOT counted — task
+classification follows the human's prompts, and active time follows the
+human's timeline (subagents run concurrently).
+
 This is the "monitor" half of ROT (Return on Tokens). The calculator
 (rot_report.py) turns these rows into the ROT breakdown.
 
@@ -21,11 +28,36 @@ import json
 import os
 import re
 import sys
+from contextlib import contextmanager
 
-LEDGER = os.environ.get("ROT_LEDGER", os.path.expanduser("~/.rot/ledger.jsonl"))
+try:
+    import fcntl
+except ImportError:  # non-POSIX platform — locking degrades to best-effort
+    fcntl = None
+
+
+def ledger_path():
+    return os.environ.get("ROT_LEDGER", os.path.expanduser("~/.rot/ledger.jsonl"))
+
+
+def config_path():
+    return os.environ.get(
+        "ROT_CONFIG", os.path.join(os.path.dirname(__file__), "rot_config.json")
+    )
+
+
+def load_config():
+    """Best-effort config load — the collector must never die on a bad config."""
+    try:
+        with open(config_path()) as fh:
+            return json.load(fh)
+    except Exception:
+        return {}
+
 
 # Task-type classifier — keyword heuristics over the user's prompts.
-# Order matters: first match wins. Tune to your own work mix.
+# The label with the MOST matches wins; earlier entries win ties.
+# Overridable via "task_patterns" in rot_config.json ([["label", "regex"], ...]).
 TASK_PATTERNS = [
     ("debug",    r"\b(debug|bug|broken|error|500|failing|why (is|does|won)|root ?cause|stack ?trace|traceback|regression|crash)\b"),
     ("review",   r"\b(review|audit|/cto|/full-review|/code-review|security review|pr #|pull request)\b"),
@@ -36,13 +68,39 @@ TASK_PATTERNS = [
 ]
 DEFAULT_TASK = "general"
 
+# Harness-injected markup inside user messages — reminders, slash-command
+# echoes, command output. Not the human's words; strip before classification.
+_INJECTED_MARKUP = re.compile(
+    r"<system-reminder>.*?</system-reminder>"
+    r"|<command-name>.*?</command-name>"
+    r"|<command-message>.*?</command-message>"
+    r"|<command-args>.*?</command-args>"
+    r"|<local-command-stdout>.*?</local-command-stdout>",
+    re.S,
+)
 
-def classify_task(prompts_text: str) -> str:
-    t = prompts_text.lower()
-    for label, pat in TASK_PATTERNS:
-        if re.search(pat, t):
-            return label
-    return DEFAULT_TASK
+
+def _task_patterns(cfg):
+    pats = cfg.get("task_patterns")
+    if isinstance(pats, list):
+        cleaned = [(p[0], p[1]) for p in pats
+                   if isinstance(p, (list, tuple)) and len(p) == 2]
+        if cleaned:
+            return cleaned
+    return TASK_PATTERNS
+
+
+def classify_task(prompts_text: str, patterns=None) -> str:
+    t = _INJECTED_MARKUP.sub(" ", prompts_text).lower()
+    best_label, best_count = DEFAULT_TASK, 0
+    for label, pat in (patterns or TASK_PATTERNS):
+        try:
+            n = len(re.findall(pat, t))
+        except re.error:
+            continue
+        if n > best_count:
+            best_label, best_count = label, n
+    return best_label
 
 
 def parse_iso(ts: str):
@@ -55,14 +113,70 @@ def parse_iso(ts: str):
 
 
 # Inter-message gaps longer than this are treated as idle (you walked away),
-# not active work. Each gap contributes at most this many seconds to the
-# active-time estimate, so a session left open overnight doesn't claim hours.
-IDLE_GAP_CAP_SECONDS = 1800  # 30 min — matches rot_config max_idle_gap_seconds
+# not active work. Fallback when rot_config.json is missing or lacks
+# max_idle_gap_seconds — the config value wins when present.
+IDLE_GAP_CAP_SECONDS = 1800  # 30 min
+
+
+def _iter_jsonl(path):
+    with open(path) as fh:
+        for ln in fh:
+            try:
+                yield json.loads(ln)
+            except Exception:
+                continue
+
+
+def _add_usage(by_model, msg):
+    """Fold one assistant message's usage into the per-model tally.
+
+    Returns True if usage was counted. `<synthetic>` entries are error
+    placeholders the harness writes on failed turns — no real tokens.
+    """
+    usage = msg.get("usage") or {}
+    if not usage:
+        return False
+    model = msg.get("model", "unknown")
+    if model == "<synthetic>":
+        return False
+    m = by_model.setdefault(
+        model, {"in": 0, "out": 0, "cache_create": 0, "cache_read": 0}
+    )
+    m["in"] += usage.get("input_tokens", 0)
+    m["out"] += usage.get("output_tokens", 0)
+    m["cache_create"] += usage.get("cache_creation_input_tokens", 0)
+    m["cache_read"] += usage.get("cache_read_input_tokens", 0)
+    return True
+
+
+def _collect_skills(skills, msg):
+    """Skill invocations show up as tool_use blocks named "Skill"."""
+    content = msg.get("content")
+    if isinstance(content, list):
+        for b in content:
+            if isinstance(b, dict) and b.get("type") == "tool_use":
+                if b.get("name") == "Skill":
+                    sk = (b.get("input") or {}).get("skill")
+                    if sk:
+                        skills.add(sk)
+
+
+def subagent_transcripts(transcript_path: str):
+    """Sibling subagent transcripts for a main session transcript.
+
+    A session at <dir>/<id>.jsonl keeps its Agent-tool / workflow subagent
+    transcripts under <dir>/<id>/subagents/agent-*.jsonl.
+    """
+    if not transcript_path.endswith(".jsonl"):
+        return []
+    base = transcript_path[: -len(".jsonl")]
+    return sorted(glob.glob(os.path.join(base, "subagents", "*.jsonl")))
 
 
 def collect(transcript_path: str, session_id: str, cwd: str) -> dict:
-    with open(transcript_path) as fh:
-        lines = fh.readlines()
+    cfg = load_config()
+    idle_cap = cfg.get("max_idle_gap_seconds", IDLE_GAP_CAP_SECONDS)
+    patterns = _task_patterns(cfg)
 
     # Token tallies per model. We sum input + output + cache-creation as the
     # "cost-bearing" tokens (cache reads are ~10% rate, tracked separately).
@@ -75,12 +189,7 @@ def collect(transcript_path: str, session_id: str, cwd: str) -> dict:
     assistant_turns = 0
     project_cwd = cwd
 
-    for ln in lines:
-        try:
-            d = json.loads(ln)
-        except Exception:
-            continue
-
+    for d in _iter_jsonl(transcript_path):
         ts = parse_iso(d.get("timestamp"))
         if ts:
             timestamps.append(ts)
@@ -98,6 +207,10 @@ def collect(transcript_path: str, session_id: str, cwd: str) -> dict:
         msg = d.get("message", {}) if isinstance(d.get("message"), dict) else {}
 
         if dtype == "user":
+            # Only the human's own prompts feed classification — skip harness
+            # meta entries and sidechain (subagent) prompts.
+            if d.get("isMeta") or d.get("isSidechain"):
+                continue
             # user content can be string or list of blocks
             content = msg.get("content")
             if isinstance(content, str):
@@ -108,27 +221,27 @@ def collect(transcript_path: str, session_id: str, cwd: str) -> dict:
                         user_prompts.append(b.get("text", ""))
 
         if dtype == "assistant":
-            usage = msg.get("usage") or {}
-            if usage:
+            if _add_usage(by_model, msg):
                 assistant_turns += 1
-                model = msg.get("model", "unknown")
-                m = by_model.setdefault(
-                    model, {"in": 0, "out": 0, "cache_create": 0, "cache_read": 0}
-                )
-                m["in"] += usage.get("input_tokens", 0)
-                m["out"] += usage.get("output_tokens", 0)
-                m["cache_create"] += usage.get("cache_creation_input_tokens", 0)
-                m["cache_read"] += usage.get("cache_read_input_tokens", 0)
-            # Skill invocations show up as tool_use blocks named "Skill"
-            content = msg.get("content")
-            if isinstance(content, list):
-                for b in content:
-                    if isinstance(b, dict) and b.get("type") == "tool_use":
-                        name = b.get("name", "")
-                        if name == "Skill":
-                            sk = (b.get("input") or {}).get("skill")
-                            if sk:
-                                skills.add(sk)
+            _collect_skills(skills, msg)
+
+    # Subagent transcripts: tokens (and skills) count — they're real compute.
+    # Their prompts and timestamps don't: classification follows the human's
+    # asks, and active time follows the human's timeline (subagents run in
+    # parallel with the main session, so adding their events would double-count
+    # wall-clock and inflate the time-value numerator).
+    subagent_files = 0
+    for sub_path in subagent_transcripts(transcript_path):
+        counted = False
+        for d in _iter_jsonl(sub_path):
+            if d.get("type") != "assistant":
+                continue
+            msg = d.get("message", {}) if isinstance(d.get("message"), dict) else {}
+            if _add_usage(by_model, msg):
+                counted = True
+            _collect_skills(skills, msg)
+        if counted:
+            subagent_files += 1
 
     # Active time = sum of inter-event gaps, each capped at the idle threshold.
     # This is the honest denominator for time-value: a 2-day-idle session
@@ -137,13 +250,13 @@ def collect(transcript_path: str, session_id: str, cwd: str) -> dict:
     active_seconds = 0.0
     for a, b in zip(timestamps, timestamps[1:]):
         gap = (b - a).total_seconds()
-        active_seconds += min(max(gap, 0.0), IDLE_GAP_CAP_SECONDS)
+        active_seconds += min(max(gap, 0.0), idle_cap)
 
     span_seconds = 0.0
     if first_ts and last_ts:
         span_seconds = max(0.0, (last_ts - first_ts).total_seconds())
 
-    task_type = classify_task("\n".join(user_prompts))
+    task_type = classify_task("\n".join(user_prompts), patterns)
     project = detect_project(project_cwd)
 
     row = {
@@ -157,6 +270,7 @@ def collect(transcript_path: str, session_id: str, cwd: str) -> dict:
         "cwd": project_cwd,
         "assistant_turns": assistant_turns,
         "user_prompts": len(user_prompts),
+        "subagent_files": subagent_files,
         "skills_used": sorted(skills),
         "tokens_by_model": by_model,
     }
@@ -185,31 +299,51 @@ def detect_project(cwd: str) -> str:
     return os.path.basename(cwd.rstrip("/"))
 
 
-def append_row(row: dict):
-    os.makedirs(os.path.dirname(LEDGER), exist_ok=True)
-    # Dedup: if this session_id already has a row from the same ended_at, skip.
-    # (SessionEnd can fire more than once; keep the ledger clean.)
-    if os.path.exists(LEDGER):
+@contextmanager
+def _ledger_lock():
+    """Serialize ledger writes across concurrent SessionEnd hooks."""
+    if fcntl is None:
+        yield
+        return
+    lock_file = ledger_path() + ".lock"
+    with open(lock_file, "w") as lk:
+        fcntl.flock(lk, fcntl.LOCK_EX)
         try:
-            with open(LEDGER) as fh:
-                for ln in fh:
-                    try:
-                        ex = json.loads(ln)
-                    except Exception:
-                        continue
-                    if ex.get("session_id") == row["session_id"]:
-                        # Update-in-place semantics: rewrite this session's row.
-                        return _rewrite_session(row)
-        except Exception:
-            pass
-    with open(LEDGER, "a") as fh:
-        fh.write(json.dumps(row) + "\n")
+            yield
+        finally:
+            fcntl.flock(lk, fcntl.LOCK_UN)
+
+
+def append_row(row: dict):
+    ledger = ledger_path()
+    os.makedirs(os.path.dirname(ledger) or ".", exist_ok=True)
+    with _ledger_lock():
+        # Dedup: if this session_id already has a row, rewrite it in place.
+        # (SessionEnd can fire more than once; keep the ledger clean.)
+        if os.path.exists(ledger):
+            try:
+                with open(ledger) as fh:
+                    for ln in fh:
+                        try:
+                            ex = json.loads(ln)
+                        except Exception:
+                            continue
+                        if ex.get("session_id") == row["session_id"]:
+                            return _rewrite_session(row)
+            except Exception:
+                pass
+        with open(ledger, "a") as fh:
+            fh.write(json.dumps(row) + "\n")
 
 
 def _rewrite_session(row: dict):
-    """Replace any existing row for this session_id with the new one."""
+    """Replace any existing row for this session_id with the new one.
+
+    Caller holds the ledger lock.
+    """
+    ledger = ledger_path()
     rows = []
-    with open(LEDGER) as fh:
+    with open(ledger) as fh:
         for ln in fh:
             try:
                 ex = json.loads(ln)
@@ -218,20 +352,20 @@ def _rewrite_session(row: dict):
             if ex.get("session_id") != row["session_id"]:
                 rows.append(ex)
     rows.append(row)
-    tmp = LEDGER + ".tmp"
+    tmp = ledger + ".tmp"
     with open(tmp, "w") as fh:
         for r in rows:
             fh.write(json.dumps(r) + "\n")
-    os.replace(tmp, LEDGER)
+    os.replace(tmp, ledger)
 
 
-def main():
+def main(argv=None):
     ap = argparse.ArgumentParser()
     ap.add_argument("--transcript", required=True)
     ap.add_argument("--session-id", default="")
     ap.add_argument("--cwd", default="")
     ap.add_argument("--stdout", action="store_true", help="print row, don't append")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     if not os.path.exists(args.transcript):
         return 0
