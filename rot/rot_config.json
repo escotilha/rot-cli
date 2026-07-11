@@ -5,13 +5,18 @@
   "_hourly_rate_note": "Your loaded $/hr — what an hour of your engineering time is worth. Time Value Created = hours_saved * this rate. 100 is a neutral placeholder; set it to your own loaded cost.",
 
   "api_rates_per_mtok": {
-    "_comment": "Public Anthropic API rates ($/million tokens), used for the NOTIONAL compute-cost denominator. If you are on a flat subscription, this is 'what it WOULD cost on metered API', not cash outlay — use --flat-cost for the real-cash denominator. Update when pricing changes.",
-    "claude-opus-4-8":  {"input": 15.0, "output": 75.0, "cache_write": 18.75, "cache_read": 1.5},
-    "claude-opus-4-7":  {"input": 15.0, "output": 75.0, "cache_write": 18.75, "cache_read": 1.5},
-    "claude-opus-4-6":  {"input": 15.0, "output": 75.0, "cache_write": 18.75, "cache_read": 1.5},
+    "_comment": "Public Anthropic API rates ($/million tokens), used for the NOTIONAL compute-cost denominator. Cache write = 1.25x input (5-min TTL), cache read = 0.1x input. Matching is longest-prefix, so dated IDs like claude-opus-4-8-20260115 hit the claude-opus-4-8 row. Unknown models fall to 'default' (highest current tier — conservative: overstates cost, understates ROT). If you are on a flat subscription, this is 'what it WOULD cost on metered API', not cash outlay — use --flat-cost for the real-cash denominator. Update when pricing changes.",
+    "claude-fable-5":   {"input": 10.0, "output": 50.0, "cache_write": 12.5,  "cache_read": 1.0},
+    "claude-opus-4-8":  {"input": 5.0,  "output": 25.0, "cache_write": 6.25,  "cache_read": 0.5},
+    "claude-opus-4-7":  {"input": 5.0,  "output": 25.0, "cache_write": 6.25,  "cache_read": 0.5},
+    "claude-opus-4-6":  {"input": 5.0,  "output": 25.0, "cache_write": 6.25,  "cache_read": 0.5},
+    "claude-opus":      {"input": 5.0,  "output": 25.0, "cache_write": 6.25,  "cache_read": 0.5},
+    "claude-sonnet-5":  {"input": 3.0,  "output": 15.0, "cache_write": 3.75,  "cache_read": 0.3},
     "claude-sonnet-4-6":{"input": 3.0,  "output": 15.0, "cache_write": 3.75,  "cache_read": 0.3},
+    "claude-sonnet":    {"input": 3.0,  "output": 15.0, "cache_write": 3.75,  "cache_read": 0.3},
     "claude-haiku-4-5": {"input": 1.0,  "output": 5.0,  "cache_write": 1.25,  "cache_read": 0.1},
-    "default":          {"input": 15.0, "output": 75.0, "cache_write": 18.75, "cache_read": 1.5}
+    "claude-haiku":     {"input": 1.0,  "output": 5.0,  "cache_write": 1.25,  "cache_read": 0.1},
+    "default":          {"input": 10.0, "output": 50.0, "cache_write": 12.5,  "cache_read": 1.0}
   },
 
   "task_counterfactual_multiplier": {
@@ -29,7 +34,17 @@
   "_time_value_cap_note": "Sanity ceiling on the per-task multiplier, so a config typo can't claim absurd value. active wall-clock is already idle-capped at the source (max_idle_gap_seconds), so this is purely a guard, not idle protection.",
 
   "max_idle_gap_seconds": 1800,
-  "_max_idle_note": "Inter-event gaps longer than this are treated as idle (you walked away), not active work. Each gap contributes at most this many seconds to the active-time estimate.",
+  "_max_idle_note": "Inter-event gaps longer than this are treated as idle (you walked away), not active work. Each gap contributes at most this many seconds to the active-time estimate. Read by the collector (rot_collect.py) at collection time.",
+
+  "task_patterns": [
+    ["debug",    "\\b(debug|bug|broken|error|500|failing|why (is|does|won)|root ?cause|stack ?trace|traceback|regression|crash)\\b"],
+    ["review",   "\\b(review|audit|/cto|/full-review|/code-review|security review|pr #|pull request)\\b"],
+    ["research", "\\b(research|investigate|deep.dive|compare|evaluate|/deep-research|/last30days|what (is|are)|how does|explain)\\b"],
+    ["ship",     "\\b(ship|build|implement|feature|add (a |an |the )?\\w+|create (a |an )|/ship|scaffold|write (the |a )?\\w+ (function|component|module|endpoint|test))\\b"],
+    ["ops",      "\\b(deploy|migrate|migration|alembic|kubectl|infra|ci/cd|pipeline|launchd|cron|hook|/schedule)\\b"],
+    ["docs",     "\\b(document|readme|/manual|write docs|skill|/meditate|memory|consolidat)\\b"]
+  ],
+  "_task_patterns_note": "Task-type classifier: [label, regex] pairs matched against your prompts (lowercased, harness markup stripped). The label with the most matches wins; earlier entries win ties. Tune to your own work mix — labels must exist in task_counterfactual_multiplier (unknown labels fall back to 'general').",
 
   "implementation_cost_usd": 0,
   "operating_cost_usd_per_month": 0,

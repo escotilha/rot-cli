@@ -13,3 +13,8 @@ venv/
 
 # OS
 .DS_Store
+
+# packaging artifacts
+*.egg-info/
+build/
+dist/

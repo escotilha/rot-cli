@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rot-cli"
+version = "0.2.0"
+description = "ROT (Return on Tokens) — measure the economic value of AI coding work per dollar of compute, from Claude Code session telemetry"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT" }
+authors = [{ name = "Pierre Schurmann" }]
+keywords = ["claude-code", "ai-productivity", "roi", "token-economics", "anthropic"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: POSIX",
+  "Environment :: Console",
+]
+
+[project.urls]
+Homepage = "https://github.com/escotilha/rot-cli"
+
+[project.scripts]
+rot = "rot.cli:main"
+
+[tool.setuptools]
+packages = ["rot"]
+
+[tool.setuptools.package-data]
+# hook-collect.sh must ship in the wheel: pipx/uv installs have no repo clone,
+# and wiring that script into Claude Code settings is the whole install story.
+rot = ["rot_config.json", "hook-collect.sh", "backfill.sh"]

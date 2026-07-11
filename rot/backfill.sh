@@ -1,6 +1,8 @@
 #!/bin/bash
 # Seed the ROT ledger from existing Claude Code transcripts.
 # Idempotent — rot_collect.py rewrites each session's row in place.
+# Prefer `rot backfill` (the Python CLI) — this script is kept for
+# no-install usage and does the same thing.
 #
 # Usage: backfill.sh [--days N]   (default: all transcripts)
 
@@ -13,7 +15,10 @@ PY=$(command -v python3 || echo /usr/bin/python3)
 PROJ_ROOT="${ROT_TRANSCRIPTS:-$HOME/.claude/projects}"
 
 count=0
-find_args=(-name "*.jsonl" -type f)
+# Skip subagent transcripts: they share the parent's sessionId, so collecting
+# them standalone would overwrite the parent session's ledger row. The
+# collector folds them into the parent session instead.
+find_args=(-name "*.jsonl" -type f -not -path "*/subagents/*")
 [ -n "$DAYS" ] && find_args+=(-mtime "-${DAYS}")
 
 while IFS= read -r f; do

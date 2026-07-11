@@ -75,6 +75,11 @@ def render(rep, title):
     out.append(f'<p class="meta">{esc(rep["period"])} · {rep["sessions"]} engineering sessions · '
                f'<span class="badge badge-grounded">GROUNDED</span> measured from session logs</p>')
 
+    dq = rep.get("data_quality")
+    if dq:
+        out.append(f'<p class="note">⚠ <strong>{dq["skipped_undated_rows"]} undated ledger '
+                   f'row(s) excluded</strong> — {esc(dq["note"])}.</p>')
+
     # Hero — prefer the real-cash flat-plan number when present
     if fp:
         seatstr = f'{fp["seats"]} seat × ' if fp["seats"] != 1 else ""
@@ -170,20 +175,21 @@ def render(rep, title):
     return "\n".join(out)
 
 
-def main():
-    ap = argparse.ArgumentParser()
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="rot html")
     ap.add_argument("--in", dest="infile", default=None)
     ap.add_argument("--out", default="/tmp/report-rot.html")
     ap.add_argument("--title", default="Return on Tokens — AI Productivity, Measured")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     raw = open(args.infile).read() if args.infile else sys.stdin.read()
     rep = json.loads(raw)
-    html = render(rep, args.title)
+    doc = render(rep, args.title)
     with open(args.out, "w") as fh:
-        fh.write(html)
+        fh.write(doc)
     print(args.out)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

@@ -26,18 +26,43 @@ import json
 import os
 import sys
 
-LEDGER = os.environ.get("ROT_LEDGER", os.path.expanduser("~/.rot/ledger.jsonl"))
-CONFIG = os.environ.get("ROT_CONFIG", os.path.join(os.path.dirname(__file__), "rot_config.json"))
+def ledger_path():
+    return os.environ.get("ROT_LEDGER", os.path.expanduser("~/.rot/ledger.jsonl"))
+
+
+def config_path():
+    return os.environ.get(
+        "ROT_CONFIG", os.path.join(os.path.dirname(__file__), "rot_config.json")
+    )
 
 
 def load_config():
-    with open(CONFIG) as fh:
+    with open(config_path()) as fh:
         return json.load(fh)
 
 
+# `<synthetic>` is the harness's error-placeholder pseudo-model — no real tokens.
+_ZERO_RATE = {"input": 0.0, "output": 0.0, "cache_write": 0.0, "cache_read": 0.0}
+
+
 def rate_for(cfg, model):
+    """Rate table lookup: exact match, then longest prefix, then default.
+
+    Prefix matching keeps dated model IDs (claude-opus-4-8-20260115) on the
+    right row instead of silently falling to the default (opus-tier) rate.
+    """
     rates = cfg["api_rates_per_mtok"]
-    return rates.get(model, rates["default"])
+    if model in rates:
+        return rates[model]
+    if model == "<synthetic>":
+        return _ZERO_RATE
+    best = None
+    for key in rates:
+        if key.startswith("_") or key == "default":
+            continue
+        if model.startswith(key) and (best is None or len(key) > len(best)):
+            best = key
+    return rates[best] if best else rates["default"]
 
 
 def parse_since(since: str):
@@ -74,14 +99,19 @@ def parse_since(since: str):
     return d
 
 
-def load_rows(since=None, project=None):
-    if not os.path.exists(LEDGER):
+def load_rows(since=None, project=None, stats=None):
+    """Load ledger rows. `stats`, if given, receives data-quality counters
+    (currently: skipped_undated) so callers can surface them IN the report,
+    not just on stderr — stderr is invisible in the documented piped usage."""
+    ledger = ledger_path()
+    if not os.path.exists(ledger):
         return []
     rows = []
+    skipped = 0
     # `since` may already be a parsed datetime (main() validates --since eagerly
     # and passes the cutoff), a raw string (programmatic callers), or None.
     cutoff = since if isinstance(since, dt.datetime) else (parse_since(since) if since else None)
-    with open(LEDGER) as fh:
+    with open(ledger) as fh:
         for ln in fh:
             try:
                 r = json.loads(ln)
@@ -91,13 +121,23 @@ def load_rows(since=None, project=None):
                 ended = r.get("ended_at")
                 try:
                     e = dt.datetime.fromisoformat(ended.replace("Z", "+00:00"))
-                    if e < cutoff:
-                        continue
                 except Exception:
-                    pass
+                    # A row that can't be dated can't honor the date filter —
+                    # exclude it loudly rather than silently including it.
+                    skipped += 1
+                    continue
+                if e < cutoff:
+                    continue
             if project and r.get("project", "").lower() != project.lower():
                 continue
             rows.append(r)
+    if skipped:
+        sys.stderr.write(
+            f"rot_report: skipped {skipped} ledger row(s) with unparseable ended_at "
+            f"(excluded from the --since filtered report)\n"
+        )
+    if stats is not None:
+        stats["skipped_undated"] = skipped
     return rows
 
 
@@ -281,6 +321,9 @@ def render_text(rep):
     out.append("=" * 64)
     out.append(f"  ROT — Return on Tokens   ·   {rep['period']}   ·   {rep['sessions']} sessions")
     out.append("=" * 64)
+    dq = rep.get("data_quality")
+    if dq:
+        out.append(f"  ⚠ {dq['skipped_undated_rows']} undated ledger row(s) excluded — {dq['note']}")
     out.append("")
     out.append("  GROUNDED (measured from session logs)")
     out.append("  " + "-" * 60)
@@ -324,7 +367,7 @@ def render_text(rep):
         for k, v in rep["by_project"].items():
             out.append(f"    {k:<16}{v['sessions']:>4} sess   ${v['time_value_usd']:>11,.2f} time-value   {v['rot']:.1f}x")
         out.append("")
-    out.append("  ASSUMPTIONS (edit scripts/rot_config.json to change)")
+    out.append(f"  ASSUMPTIONS (edit {config_path()} to change)")
     out.append("  " + "-" * 60)
     a = rep["assumptions"]
     out.append(f"    $/hr: ${a['hourly_rate_usd']}   ·   compute: {a['compute_basis']}")
@@ -333,8 +376,8 @@ def render_text(rep):
     return "\n".join(out)
 
 
-def main():
-    ap = argparse.ArgumentParser()
+def main(argv=None):
+    ap = argparse.ArgumentParser(prog="rot report")
     ap.add_argument("--since", default="30d",
                     help="window (30d, 12h, 2w) or ISO date (YYYY-MM-DD); "
                          "invalid values are rejected instead of silently returning all data")
@@ -351,7 +394,7 @@ def main():
     ap.add_argument("--flat-label", default="Claude Code Max", help="plan label for the report")
     ap.add_argument("--months", type=float, default=None,
                     help="override months-in-window (default: derived from data span)")
-    args = ap.parse_args()
+    args = ap.parse_args(argv)
 
     # Validate --since eagerly so a typo (e.g. "30x", "garbage") fails loudly here
     # instead of silently parsing to None and reporting all-time data.
@@ -361,12 +404,13 @@ def main():
         ap.error(f"argument --since: {exc}")
 
     cfg = load_config()
-    rows = load_rows(since=cutoff, project=args.project)
+    stats = {}
+    rows = load_rows(since=cutoff, project=args.project, stats=stats)
     if not rows:
         msg = {"error": "no ledger rows yet",
-               "ledger": LEDGER,
+               "ledger": ledger_path(),
                "hint": "the SessionEnd collector populates this as you work; "
-                       "run ./backfill.sh to seed from existing transcripts, or seed_demo.py for a synthetic demo"}
+                       "run `rot backfill` to seed from existing transcripts, or `rot demo` for a synthetic demo"}
         print(json.dumps(msg, indent=2) if args.json else f"No ROT data yet.\n{msg['hint']}")
         return 0
 
@@ -395,7 +439,7 @@ def main():
                         except Exception:
                             pass
             if spans:
-                days = max((max(spans) - min(spans)).days, 1)
+                days = max((max(spans) - min(spans)).total_seconds() / 86400.0, 1.0)
             else:
                 days = 30
             months = days / 30.4375
@@ -407,6 +451,12 @@ def main():
         }
 
     rep = build_report(cfg, agg, business, period, flat_plan=flat_plan)
+    if stats.get("skipped_undated"):
+        rep["data_quality"] = {
+            "skipped_undated_rows": stats["skipped_undated"],
+            "note": "rows without a parseable ended_at cannot honor --since "
+                    "and were excluded from every figure in this report",
+        }
 
     if args.json:
         print(json.dumps(rep, indent=2))
