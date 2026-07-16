@@ -7,7 +7,7 @@ name = "rot-cli"
 version = "0.2.0"
 description = "ROT (Return on Tokens) — measure the economic value of AI coding work per dollar of compute, from Claude Code session telemetry"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [{ name = "Pierre Schurmann" }]
 keywords = ["claude-code", "ai-productivity", "roi", "token-economics", "anthropic"]

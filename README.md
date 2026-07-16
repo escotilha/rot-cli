@@ -25,7 +25,7 @@ The numerator term ROT *can* ground is time: `active session time × a per-task 
 
 ## Install
 
-Requires Python 3.9+ and `jq` (the `jq` is only used by the session hook). No dependencies beyond the standard library.
+Requires Python 3.11+ and `jq` (the `jq` is only used by the session hook). No dependencies beyond the standard library.
 
 ```bash
 # as a CLI, straight from GitHub
