@@ -36,10 +36,10 @@ def doctor(argv=None):
 
     # Python
     v = sys.version_info
-    if v >= (3, 9):
+    if v >= (3, 11):
         _check(lines, "✓", f"python {v.major}.{v.minor}")
     else:
-        _check(lines, "✗", f"python {v.major}.{v.minor} — rot needs 3.9+")
+        _check(lines, "✗", f"python {v.major}.{v.minor} — rot needs 3.11+")
         hard_fail = True
 
     # jq — only the SessionEnd shell hook needs it
